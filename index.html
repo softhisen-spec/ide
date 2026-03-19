@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Web IDE</title>
+    <!-- CSS Link -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Scripts -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+
+<body>
+    <div class="ide-container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h3>EXPLORER</h3>
+                <div class="sidebar-actions">
+                    <button onclick="ide.createNewFile()" title="New File"><i data-lucide="file-plus"></i></button>
+                    <button onclick="ide.createNewFolder()" title="New Folder"><i data-lucide="folder-plus"></i></button>
+                    <button onclick="ide.openIDEPopout()" title="Open IDE in New Tab (Chromebook Fix)" style="color: #007acc;"><i data-lucide="external-link"></i></button>
+                    <div class="dropdown">
+                        <button title="Import/Export Options"><i data-lucide="menu"></i></button>
+                        <div class="dropdown-content">
+                            <a href="#" onclick="document.getElementById('fileImportInput').click()">Import Files<br><span>Import single files</span></a>
+                            <a href="#" onclick="document.getElementById('folderImportInput').click()">Import Folder<br><span>Import a whole folder</span></a>
+                            <a href="#" onclick="document.getElementById('zipInput').click()">Import ZIP<br><span>Extract a ZIP file</span></a>
+                            <a href="#" onclick="ide.exportZip()">Export ZIP<br><span>Download as ZIP</span></a>
+                            <a href="#" onclick="ide.openIDEPopout()" style="border-top: 1px solid #3e3e42; color: #007acc;">Open IDE in New Tab<br><span style="color: #007acc;">Fixes Chromebook/Iframe issues</span></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="sidebar-actions" style="padding: 8px 16px; border-bottom: 1px solid #3e3e42;">
+                <input type="text" id="fileSearchInput" placeholder="Search files..." style="width: 100%; padding: 4px 8px; background: #3c3c3c; border: 1px solid #3e3e42; color: #ccc; border-radius: 4px; font-size: 13px;" oninput="ide.handleSearch()">
+            </div>
+            <div class="file-tree" id="fileTree" ondragover="event.preventDefault()" ondrop="ide.handleTreeRootDrop(event)"></div>
+        </div>
+
+        <div class="main-content">
+            <div class="tabs-container" id="tabsContainer"></div>
+
+            <div class="editor-layout">
+                <div class="editor-container">
+                    <div id="emptyState">
+                        <i data-lucide="code-2"></i>
+                        <h2>Pro Web IDE</h2>
+                        <p style="margin-top: 8px; font-size: 13px;">Select a file to start coding</p>
+                    </div>
+
+                    <!-- Media Preview View -->
+                    <div id="mediaPreview">
+                        <div id="mediaContainer"></div>
+                        <div class="media-info" id="mediaInfo"></div>
+                    </div>
+
+                    <div id="editorLoading" class="loading-overlay" style="display: none;">Loading Editor...</div>
+                    <div id="editor"></div>
+
+                    <div id="editorControls" style="position: absolute; top: 10px; right: 25px; z-index: 10; display: none; gap: 8px;">
+                        <button onclick="ide.runCurrent('window')" style="background:#333; color:white; border:1px solid #444; padding:5px 12px; cursor:pointer; border-radius:4px; font-size:12px; display:flex; align-items:center; gap:6px; box-shadow:0 2px 5px rgba(0,0,0,0.2);">
+                            <i data-lucide="external-link"></i> Open in New Tab
+                        </button>
+                        <button onclick="ide.runCurrent('side')" style="background:#007acc; color:white; border:none; padding:5px 12px; cursor:pointer; border-radius:4px; font-size:12px; display:flex; align-items:center; gap:6px; box-shadow:0 2px 5px rgba(0,0,0,0.2);">
+                            <i data-lucide="play"></i> Live Preview
+                        </button>
+                    </div>
+                </div>
+
+                <div id="previewPanel">
+                    <div class="preview-header">
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <i data-lucide="layout-sidebar-right"></i>
+                            <span id="previewTitle">PREVIEW</span>
+                        </div>
+                        <div class="preview-controls">
+                            <button onclick="ide.togglePreviewFull()" title="Full/Side"><i data-lucide="maximize-2"></i></button>
+                            <button onclick="ide.runCurrent('side')" title="Refresh"><i data-lucide="refresh-cw"></i></button>
+                            <button onclick="ide.closeSidePreview()" title="Close"><i data-lucide="x"></i></button>
+                        </div>
+                    </div>
+                    <iframe id="previewIframe" style="flex:1; border:none; background: white;" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+                    <div id="previewConsole" style="height: 150px; background: #1e1e1e; border-top: 1px solid #3e3e42; color: #ccc; overflow-y: auto; font-family: monospace; font-size: 12px; padding: 5px; display: none;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="status-bar">
+                <button onclick="ide.toggleSettings()">
+                    <i data-lucide="settings"></i> Settings
+                </button>
+                <button onclick="ide.closeAllTabs()" title="Close all open tabs">
+                    <i data-lucide="layers"></i> Close All
+                </button>
+                <span id="langLabel" style="margin-left: auto;">Ready</span>
+                <span id="fileInfoLabel" style="font-size: 10px; color: rgba(255,255,255,0.5); margin-left:10px;"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div class="modal-overlay" id="promptModal">
+        <div class="modal">
+            <div class="modal-header">
+                <span id="promptTitle">Prompt</span>
+                <button onclick="ide.closePrompt()" style="background:none; border:none; color:#858585; cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <p id="promptMessage" style="margin-bottom: 12px; font-size: 13px; color: #cccccc;"></p>
+                <input type="text" id="promptInput" class="modal-input" autocomplete="off">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="promptCancelBtn" onclick="ide.closePrompt()">Cancel</button>
+                <button class="btn btn-primary" id="promptConfirmBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal" style="width: 450px;">
+            <div class="modal-header">
+                <span>Settings</span>
+                <button onclick="ide.closeSettings()" style="background:none; border:none; color:#858585; cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="settings-group">
+                    <label>Theme</label>
+                    <select id="settingTheme">
+                        <option value="vs-dark">Visual Studio Dark</option>
+                        <option value="vs">Visual Studio Light</option>
+                        <option value="hc-black">High Contrast Black</option>
+                        <option value="oceanic-next">Oceanic Next</option>
+                        <option value="dracula">Dracula (Pro)</option>
+                    </select>
+                </div>
+                <div class="settings-group">
+                    <label>Font Size (px)</label>
+                    <input type="number" id="settingFontSize" min="8" max="48" value="14">
+                </div>
+                <div class="settings-group">
+                    <label>Tab Size</label>
+                    <select id="settingTabSize">
+                        <option value="2">2 spaces</option>
+                        <option value="4">4 spaces</option>
+                        <option value="8">8 spaces</option>
+                    </select>
+                </div>
+                <div class="settings-group">
+                    <label>Word Wrap</label>
+                    <select id="settingWordWrap">
+                        <option value="off">Off</option>
+                        <option value="on">On</option>
+                    </select>
+                </div>
+                <div class="settings-group checkbox-group">
+                    <input type="checkbox" id="settingMinimap">
+                    <label for="settingMinimap">Enable Minimap</label>
+                </div>
+                <div class="settings-group checkbox-group">
+                    <input type="checkbox" id="settingLineNumbers">
+                    <label for="settingLineNumbers">Show Line Numbers</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="ide.closeSettings()">Cancel</button>
+                <button class="btn btn-primary" onclick="ide.saveSettings()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Context Menu -->
+    <div id="contextMenu">
+        <a id="cmDuplicateBtn">Duplicate</a>
+        <a id="cmRenameBtn">Rename</a>
+        <a id="cmDeleteBtn">Delete</a>
+        <a id="cmCopyContentBtn">Copy Content</a>
+        <a id="cmExportBtn" style="border-top: 1px solid #3e3e42;">Export</a>
+    </div>
+
+    <!-- Toasts container -->
+    <div id="toastContainer"></div>
+
+    <!-- Hidden Inputs -->
+    <input type="file" id="fileImportInput" class="hidden" multiple onchange="ide.importLocalFiles(this)">
+    <input type="file" id="folderImportInput" class="hidden" webkitdirectory directory multiple onchange="ide.importLocalFiles(this)">
+    <input type="file" id="zipInput" class="hidden" accept=".zip" onchange="ide.importZip(this)">
+
+    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+    <!-- App Logic -->
+    <script src="app.js"></script>
+</body>
+
+</html>
